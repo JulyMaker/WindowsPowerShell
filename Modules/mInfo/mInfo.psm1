@@ -586,5 +586,25 @@ Function embalses{
   }
 }
 
+##########################################
+############### GRAFICAS #################
+##########################################
+
+Function graficas{
+    <#  
+    .SYNOPSIS  
+       Graficas acciones DS con script python
+    .DESCRIPTION 
+       Graficas acciones DS con script python
+    .EXAMPLE 
+      graficas
+    #>
+
+  $script = ([system.io.fileinfo]$profile).DirectoryName + "\pythonScripts\graficas.py"
+  
+  python $script
+
+}
+
 Export-ModuleMember -function * -Alias *
 
