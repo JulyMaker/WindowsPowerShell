@@ -273,6 +273,7 @@ Function funciones{
     if($item.Name -eq "posh-git"){ continue; }
     if($item.Name -eq "PSReadLine"){ continue; }
     if($item.Name -eq "ActiveDirectory"){ continue; }
+    if($item.Name -eq "AppBackgroundTask"){ continue; }
 
     Write-Host ""
 		$item.Name
@@ -602,8 +603,56 @@ Function graficas{
 
   $script = ([system.io.fileinfo]$profile).DirectoryName + "\pythonScripts\graficas.py"
   
-  python $script
+  py -3.13 $script
 
+}
+
+Function resizeFont{
+    <#  
+    .SYNOPSIS  
+       resizeFont cambia el tamaño en un porcentaje
+    .DESCRIPTION 
+       Graficas cambia el tamaño de un png y fnt en un porcentaje
+    .EXAMPLE 
+      resizeFont -param name.fnt 30
+    #>
+
+  PARAM( $p1, $p2)
+
+  $script = ([system.io.fileinfo]$profile).DirectoryName + "\pythonScripts\resizeFont.py"
+  
+  python $script $p1 $p2
+
+}
+
+function codeLines {
+   <#  
+    .SYNOPSIS  
+       codeLines Líneas de codigo
+    .DESCRIPTION 
+       Numero de lineas de un repo
+    .EXAMPLE 
+      codeLines -ExcludeExtensions html,png
+    #>
+
+    param(
+        [string]$Path = ".",
+
+        [Alias("EE")][string[]]$ExcludeExtensions = @() <# "html","htm","png","jpg","jpeg","gif","iq"#>
+    )
+
+    $excludePattern = '\.(' + ($ExcludeExtensions -join '|') + ')$'
+
+    Push-Location $Path
+
+    try {
+        git ls-files |
+        Where-Object { $_ -notmatch "(?i)$excludePattern" } |
+        cloc --list-file=-
+    }
+    finally {
+        Pop-Location
+    }
 }
 
 Export-ModuleMember -function * -Alias *
