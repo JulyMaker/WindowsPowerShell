@@ -7,6 +7,7 @@ from telegram import Bot
 import schedule
 import time
 from datetime import datetime, timedelta
+from playwright.sync_api import sync_playwright
 
 ###################################################
 #                                                 #
@@ -30,6 +31,27 @@ def bot_send_imge(urlImage, message):
     response = requests.get(send_photo)
     return response
 
+def get_page_soup(url):
+    with sync_playwright() as p:
+        context = p.chromium.launch_persistent_context(
+            user_data_dir="./embalses_profile",
+            headless=False
+        )
+
+        page = context.new_page()
+
+        try:
+            response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+
+            if not response or response.status != 200:
+                print(f"Error HTTP: {response.status if response else 'Sin respuesta'}")
+                return None
+
+            page.wait_for_timeout(2000)
+            return BeautifulSoup(page.content(), 'html.parser')
+
+        finally:
+            context.close()
 ###################################################
 #                                                 #
 # MAPA DE EMBALSES                                #
@@ -51,24 +73,20 @@ def provinciaCodeAndName(urlName):
 
 
 def provinciaMap(url):
-    try:
-        response = requests.get(url)
-        response.raise_for_status()
-        soup = BeautifulSoup(response.content, 'html.parser')
-        maProvincias = {}
+    soup = get_page_soup(url)
 
-        provinciasLinks = soup.find_all('a', href=lambda href: href and "provincia-" in href)
+    if soup is None:
+      return None
 
-        for link in provinciasLinks:
-            provinciaLink = link['href']
-            codigo, nombre = provinciaCodeAndName(provinciaLink)
-            if codigo is not None and nombre is not None:
-                maProvincias[nombre.lower()] = codigo
+    maProvincias = {}
 
-        return maProvincias
-    except requests.exceptions.RequestException as e:
-        print(f"No se pudo obtener la página: {e}")
-        return None
+    provinciasLinks = soup.find_all('a', href=lambda href: href and "provincia-" in href)
+    for link in provinciasLinks:
+        provinciaLink = link['href']
+        codigo, nombre = provinciaCodeAndName(provinciaLink)
+        if codigo is not None and nombre is not None:
+            maProvincias[nombre.lower()] = codigo
+    return maProvincias
 
 
 ###################################################
@@ -93,6 +111,15 @@ if args.url or args.provincia:
         if args.provincia != 'madrid':
             urlProv = "https://www.embalses.net/provincias.php"
             mapProv = provinciaMap(urlProv)
+
+            if mapProv is None:
+               raise RuntimeError("No se pudo obtener el mapa de provincias")
+
+            provincia_key = args.provincia.lower()
+
+            if provincia_key not in mapProv:
+                raise ValueError(f"Provincia no encontrada: {args.provincia}")
+
             url = 'https://www.embalses.net/provincia-{}-{}.html'.format(mapProv[args.provincia.lower()], args.provincia)
             provincia=args.provincia
 
@@ -102,21 +129,20 @@ imgUrl= ""
 def fetch_embalses():
     global fecha, imgUrl
     r = {}
-    cnt = 0
     last_year = datetime.now().year - 1
 
-    try:
-        response = requests.get(url)
-        response.raise_for_status()
-        soup = BeautifulSoup(response.text, 'html.parser')
+    soup = get_page_soup(url)
 
-    except requests.exceptions.RequestException as e:
-        cnt += 1
-        if cnt < 2:
-            fetch_embalses()
-        else:
-            print("Not found")
-            exit(1)
+    #try:
+    #    response = session.get(url, headers=headers, timeout=20)
+    #    ##response = requests.get(url)
+    #    response.raise_for_status()
+    #    soup = BeautifulSoup(response.text, 'html.parser')
+    #
+    #except requests.exceptions.RequestException as e:
+    #    print(f"Error al obtener datos de embalses: {e}")
+    if soup is None:
+        return None
 
     if not soup:
         print("Not found")
@@ -143,14 +169,14 @@ def fetch_embalses():
             r['agua_embalsada'] = resultados[0].text.strip()
             r['agua_embalsada_per'] = resultados[1].text.strip()
             fecha = campo
-        elif "VariaciÃ³n semana Anterior" in campo:
+        elif "Variación semana Anterior" in campo:
             r['variacion_semana_anterior'] = resultados[0].text.strip()
             r['variacion_semana_anterior_per'] = resultados[1].text.strip()
         elif f"Misma Semana ({last_year})" in campo:
             print("Pase por aqui")
             r[f'misma_semana_{last_year}'] = resultados[0].text.strip()
             r[f'misma_semana_{last_year}_per'] = resultados[1].text.strip()
-        elif "Misma Semana (Med. 10 AÃ±os)" in campo:
+        elif "Misma Semana (Med. 10 Años)" in campo:
             r['misma_semana_media_10'] = resultados[0].text.strip()
             r['misma_semana_media_10_per'] = resultados[1].text.strip()
 
